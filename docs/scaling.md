@@ -48,12 +48,12 @@ says what a second run used to cause; it doesn't happen any more.
 
 | Job (beat entry) | Every | Twice would |
 | ---------------- | ----- | ----------- |
-| `generate-invoices-daily` | 08:00 | Race between two runs (each skips members already billed, but only once the other has committed) |
+| `generate-invoices-club-time` | hourly; each club once a day from 08:00 club time | Race between two runs (each skips members already billed, but only once the other has committed) |
 | `book-recurring-transactions-daily` | 06:00 | Race; could book the same recurring transaction twice |
 | `send-account-statements-monthly` | 1st, 07:00 | Mail the statement twice |
-| `send-overdue-reminders-daily` | 09:00 | Race; reminders tracked per invoice |
+| `send-overdue-reminders-club-time` | hourly; each club once a day from 09:00 club time | Race; reminders tracked per invoice, due-soon notices twice |
 | `event-reminders`, `poll-reminders` (modules) | 15 min | Race on `reminder_sent_at`; mail and bell twice |
-| `trial-signups-purge` (events module) | 24 h | Harmless, deletes are idempotent |
+| `trial-signups-purge` (events module) | 02:25 | Harmless, deletes are idempotent |
 | `backup-daily`, `-weekly`, `-monthly` | 03:00 / Sun 03:15 / 1st 03:30 | Two backup sets, and retention counting them |
 | `retention-cleanup-daily` | 02:00 | Harmless, deletes are idempotent |
 | `cleanup-token-blocklist-daily` | 03:00 | Harmless |

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import base64
 import logging
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING
 
 
@@ -12,6 +12,7 @@ from hubra.core.extensions import db
 from hubra.core.modules import emit, per_tenant_job
 from hubra.core.modules.events import INVOICE_OVERDUE
 from hubra.core.tasks import celery_app
+from hubra.core.tasks.club_time import run_on_club_day
 from hubra.core.services.mail_format import mail_date
 from hubra.core.pricing import (
     billing_cycle_for,
@@ -435,7 +436,7 @@ def send_overdue_reminders_task(self) -> dict:
 
 
 @per_tenant_job("finance")
-def _send_overdue_reminders() -> dict:
+def _send_overdue_reminders(today: date | None = None) -> dict:
     """Send overdue reminders for unpaid invoices past their due date.
 
     Two reminder rounds (the day counts are the club's finance settings,
@@ -465,7 +466,7 @@ def _send_overdue_reminders() -> dict:
     if not billing["reminders_enabled"]:
         return {"overdue_7d": 0, "overdue_14d": 0, "skipped_no_email": 0}
 
-    today = date.today()
+    today = today or date.today()
     portal_url = club_app_url(MY_INVOICES_PATH) or "the member portal"
     due_soon = _notify_due_soon(today)
     if due_soon:
@@ -724,3 +725,77 @@ def _fee_adjustment_reminders(today: date | None = None) -> dict:
     db.session.commit()
     logger.info("fee_adjustment_reminders reminded=%s ended=%s", reminded, ended)
     return {"reminded": reminded, "ended": ended}
+
+
+# ── The daily runs, at the club's hour ───────────────────────────────────────
+# Beat sends these every hour; each club acts once a day from the hour below,
+# club time (club_time.py). The tasks above stay for runs started by hand.
+
+INVOICE_HOUR = 8
+OVERDUE_REMINDER_HOUR = 9
+FEE_ADJUSTMENT_REMINDER_HOUR = 9
+
+
+@celery_app.task(
+    name="hubra.core.tasks.finance_tasks.generate_invoices_club_time_task",
+    bind=True,
+    acks_late=True,
+    reject_on_worker_lost=True,
+)
+def generate_invoices_club_time_task(self) -> dict:
+    """The daily invoice run, at INVOICE_HOUR in each club's time zone."""
+    return _generate_invoices_club_time()
+
+
+@per_tenant_job("finance")
+def _generate_invoices_club_time(now: datetime | None = None) -> dict:
+    return run_on_club_day(
+        "generate-invoices",
+        INVOICE_HOUR,
+        lambda day: _generate_invoices.__wrapped__(today=day),
+        now,
+    )
+
+
+@celery_app.task(
+    name="hubra.core.tasks.finance_tasks.send_overdue_reminders_club_time_task",
+    bind=True,
+    acks_late=True,
+    reject_on_worker_lost=True,
+)
+def send_overdue_reminders_club_time_task(self) -> dict:
+    """The daily overdue reminders, at OVERDUE_REMINDER_HOUR club time."""
+    return _send_overdue_reminders_club_time()
+
+
+@per_tenant_job("finance")
+def _send_overdue_reminders_club_time(now: datetime | None = None) -> dict:
+    # Due-soon notices go out with this run and are not tracked per invoice,
+    # so it must stay once a day.
+    return run_on_club_day(
+        "send-overdue-reminders",
+        OVERDUE_REMINDER_HOUR,
+        lambda day: _send_overdue_reminders.__wrapped__(today=day),
+        now,
+    )
+
+
+@celery_app.task(
+    name="hubra.core.tasks.finance_tasks.fee_adjustment_reminders_club_time_task",
+    bind=True,
+    acks_late=True,
+    reject_on_worker_lost=True,
+)
+def fee_adjustment_reminders_club_time_task(self) -> dict:
+    """The daily fee arrangement reminders, at FEE_ADJUSTMENT_REMINDER_HOUR club time."""
+    return _fee_adjustment_reminders_club_time()
+
+
+@per_tenant_job("finance")
+def _fee_adjustment_reminders_club_time(now: datetime | None = None) -> dict:
+    return run_on_club_day(
+        "fee-adjustment-reminders",
+        FEE_ADJUSTMENT_REMINDER_HOUR,
+        lambda day: _fee_adjustment_reminders.__wrapped__(today=day),
+        now,
+    )

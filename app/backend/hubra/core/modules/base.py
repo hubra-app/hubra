@@ -9,7 +9,10 @@ schema, nav entries, dependencies and event subscriptions.  The registry
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from celery.schedules import crontab
 
 _SETTING_TYPES = {"str", "int", "bool", "float", "secret", "url", "email", "choice"}
 
@@ -127,15 +130,18 @@ class SettingField:
 
 @dataclass(frozen=True)
 class Schedule:
-    """A periodic Celery task the beat scheduler runs every *every* seconds.
+    """A periodic Celery task the beat scheduler runs every *every* seconds,
+    or at the times of a ``crontab`` (UTC).
 
-    The task body is usually wrapped in ``@per_tenant_job`` so it runs once
-    per club that has the module on.
+    Use a crontab for daily work: an interval counts from beat's last run,
+    so its hour moves every time beat restarts.  The task body is usually
+    wrapped in ``@per_tenant_job`` so it runs once per club that has the
+    module on.
     """
 
     name: str
     task: str
-    every: float
+    every: float | crontab
 
 
 @dataclass(frozen=True)
