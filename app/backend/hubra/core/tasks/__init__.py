@@ -180,18 +180,22 @@ def make_celery(app: Flask) -> Celery:
         "result_serializer": "json",
         "accept_content": ["json"],
         "beat_schedule": {
-            "generate-invoices-daily": {
-                "task": "hubra.core.tasks.finance_tasks.generate_invoices_task",
-                "schedule": crontab(hour=8, minute=0),
+            # Club jobs: hourly, and each club acts once a day at its own hour
+            # (08:00 invoices, 09:00 reminders, club time; club_time.py).
+            "generate-invoices-club-time": {
+                "task": "hubra.core.tasks.finance_tasks.generate_invoices_club_time_task",
+                "schedule": crontab(minute=0),
             },
-            "send-overdue-reminders-daily": {
-                "task": "hubra.core.tasks.finance_tasks.send_overdue_reminders_task",
-                "schedule": crontab(hour=9, minute=0),
+            "send-overdue-reminders-club-time": {
+                "task": "hubra.core.tasks.finance_tasks.send_overdue_reminders_club_time_task",
+                "schedule": crontab(minute=0),
             },
-            "fee-adjustment-reminders-daily": {
-                "task": "hubra.core.tasks.finance_tasks.fee_adjustment_reminders_task",
-                "schedule": crontab(hour=9, minute=10),
+            "fee-adjustment-reminders-club-time": {
+                "task": "hubra.core.tasks.finance_tasks.fee_adjustment_reminders_club_time_task",
+                "schedule": crontab(minute=10),
             },
+            # Platform jobs below run on UTC ("timezone" further down): they
+            # are not any one club's, and Hubra has no platform time zone.
             "retention-cleanup-daily": {
                 "task": "hubra.core.tasks.mail_tasks.retention_cleanup",
                 "schedule": crontab(hour=2, minute=0),

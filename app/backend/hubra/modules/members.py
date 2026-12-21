@@ -3,6 +3,7 @@
 from hubra.core.contracts import query_contract
 from hubra.core.modules import Blueprint, Module, NavItem, Schedule
 from hubra.core.contracts.search import search_contract
+from celery.schedules import crontab
 
 _C = "hubra.api.members.contracts"
 
@@ -77,12 +78,14 @@ module = Module(
         Schedule(
             "privacy-retention",
             "hubra.core.tasks.privacy_tasks.purge_former_members_task",
-            86400,
+            crontab(hour=2, minute=35),
         ),
     ),
     # What plugins use instead of the members services (docs/contracts.md).
     provides=(
-        search_contract("members", "hubra.api.search.sources:members", perm="members.members.read"),
+        search_contract(
+            "members", "hubra.api.search.sources:members", perm="members.members.read"
+        ),
         query_contract(
             "members.badge.lookup",
             f"{_C}:lookup",

@@ -9,6 +9,7 @@ booking, so they live in every club schema either way.
 from hubra.core.contracts import action_contract, query_contract, widget_contract
 from hubra.core.modules import Blueprint, Module, NavItem, Schedule, SettingField
 from hubra.core.contracts.search import search_contract
+from celery.schedules import crontab
 
 module = Module(
     code="finance",
@@ -169,14 +170,17 @@ module = Module(
     tasks=("hubra.api.finance.tasks",),
     schedule=(
         # Collected invoices go out on the first of a month or quarter.
+        # A fixed hour (UTC): a 24 h interval moved with every beat restart.
         Schedule(
             "collect-open-items",
             "hubra.api.finance.tasks.collect_open_items_task",
-            86400,
+            crontab(hour=2, minute=15),
         ),
     ),
     provides=(
-        search_contract("finance", "hubra.api.search.sources:invoices", perm="finance.invoices.read"),
+        search_contract(
+            "finance", "hubra.api.search.sources:invoices", perm="finance.invoices.read"
+        ),
         query_contract(
             "finance.billing_period",
             "hubra.api.finance.contracts:billing_period",

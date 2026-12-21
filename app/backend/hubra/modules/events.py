@@ -4,6 +4,7 @@ from hubra.core.contracts import action_contract, query_contract
 from hubra.core.contracts.calendar import calendar_contract
 from hubra.core.modules import Blueprint, Module, NavItem, Schedule, SettingField
 from hubra.core.contracts.search import search_contract
+from celery.schedules import crontab
 
 _C = "hubra.api.events.contracts"
 
@@ -79,7 +80,9 @@ module = Module(
     ),
     # What plugins use instead of the events services (docs/contracts.md).
     provides=(
-        search_contract("events", "hubra.api.search.sources:events", perm="events.events.read"),
+        search_contract(
+            "events", "hubra.api.search.sources:events", perm="events.events.read"
+        ),
         query_contract(
             "events.event.get",
             f"{_C}:get_event",
@@ -125,7 +128,7 @@ module = Module(
         Schedule(
             "trial-signups-purge",
             "hubra.core.tasks.reminder_tasks.purge_trial_signups_task",
-            86400,
+            crontab(hour=2, minute=25),
         ),
     ),
 )
