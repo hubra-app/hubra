@@ -247,7 +247,7 @@ Categories:
 | backups | Backups created, verified, restored, deleted |
 | platform | Platform settings, encryption keys, mail server, translations |
 | alerts | System alerts: failed Celery tasks, API error rate, disk/Redis/Postgres checks, with buttons (below) |
-| digest | Daily overview at 08:00 (`MAIL_TIMEZONE`, default Europe/Zurich): new clubs, new accounts, open club requests, mail sent/fallback/failed, open problems, slow endpoints, plugin updates |
+| digest | Daily overview at 08:00 (`MAIL_TIMEZONE`, default Europe/Zurich): new clubs, new accounts, open club requests, mail sent/fallback/failed, open problems, slow endpoints, plugin updates. Once a day: the event log keeps a `bot.daily` entry for the day, so a Redis timeout or restart does not send it again |
 | releases | Once per version, when a new Hubra version runs: its release notes (German) |
 | security | Platform admins signing in on a new device or losing their two-factor sign-in, 20 failed sign-ins from one IP address within 10 minutes, encryption keys older than a year (once a month) |
 

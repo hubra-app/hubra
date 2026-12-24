@@ -54,7 +54,7 @@ def _maintenance() -> None:
 
 
 def _daily(now: datetime) -> None:
-    from hubra.core.services import platform_bot, platform_discord
+    from hubra.core.services import platform_bot, platform_discord, platform_monitor
 
     local = now.astimezone(platform_bot._zone())
     if local.hour < DIGEST_HOUR:
@@ -62,11 +62,20 @@ def _daily(now: datetime) -> None:
     channel, token = platform_discord._settings()
     if not channel or not token:
         return
-    # Once per day, even with several workers.
-    if not platform_bot._set(
-        f"platform_bot:digest:{local:%Y-%m-%d}", "1", ex=2 * 24 * 3600, nx=True
-    ):
+    day = f"{local:%Y-%m-%d}"
+    # Once per day, even with several workers and processes: the event log
+    # says whether today's round ran, and a short Redis lock keeps two
+    # processes from starting it in the same minute. When Redis times out
+    # (a slow tick) the round waits for the next tick instead of falling
+    # back to process memory, which a recycled worker child no longer has.
+    # The lock is short so that a lost reply only delays the round.
+    if platform_bot.daily_done(day):
         return
+    if not platform_bot._claim(f"platform_bot:daily-lock:{day}", ex=120):
+        return
+    if platform_bot.daily_done(day):
+        return
+    platform_monitor.record("system", platform_bot.DAILY_KIND, day)
     _step("digest", platform_bot.send_digest, now)
     _step("keys", platform_bot.key_reminder, now)
     _step("roles (full)", _roles, True)
