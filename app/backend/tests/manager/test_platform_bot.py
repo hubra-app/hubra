@@ -512,6 +512,67 @@ def test_digest_only_when_the_category_is_on(bot, db):
     post.assert_not_called()
 
 
+def _daily_round():
+    from hubra.core.tasks import platform_bot_tasks
+
+    now = datetime(2026, 12, 24, 8, 30, tzinfo=timezone.utc)
+    with (
+        patch.object(platform_bot, "key_reminder"),
+        patch.object(platform_bot_tasks, "_roles"),
+    ):
+        platform_bot_tasks._daily(now)
+
+
+def test_digest_once_a_day_even_when_redis_forgets(bot, db, redis):
+    with (
+        patch.object(platform_discord, "post") as post,
+        patch.object(platform_monitor, "open_problems", return_value=[]),
+    ):
+        _daily_round()
+        # Redis restarted or was flushed; the worker process changed.
+        redis.data.clear()
+        platform_bot._local.clear()
+        _daily_round()
+        _daily_round()
+    post.assert_called_once()
+    assert platform_bot.daily_done("2026-12-24")
+
+
+def test_digest_once_when_redis_times_out_and_the_worker_child_recycles(bot, db, redis):
+    calls = {"n": 0}
+    real_set = redis.set
+
+    def flaky_set(key, value, ex=None, nx=False):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise TimeoutError("Timeout reading from socket")
+        return real_set(key, value, ex=ex, nx=nx)
+
+    with (
+        patch.object(redis, "set", side_effect=flaky_set),
+        patch.object(platform_discord, "post") as post,
+        patch.object(platform_monitor, "open_problems", return_value=[]),
+    ):
+        _daily_round()  # Redis timed out: wait for the next tick
+        post.assert_not_called()
+        _daily_round()
+        platform_bot._local.clear()  # a fresh worker child
+        _daily_round()
+    post.assert_called_once()
+
+
+def test_digest_waits_for_redis_instead_of_once_per_process(bot, db):
+    with (
+        patch.object(platform_bot, "_redis", return_value=None),
+        patch.object(platform_discord, "post") as post,
+        patch.object(platform_monitor, "open_problems", return_value=[]),
+    ):
+        _daily_round()
+        _daily_round()
+    post.assert_not_called()
+    assert not platform_bot.daily_done("2026-12-24")
+
+
 def test_release_is_announced_once(bot, db):
     with (
         patch.object(platform_discord, "post") as post,

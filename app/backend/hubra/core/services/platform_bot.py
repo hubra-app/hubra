@@ -132,6 +132,20 @@ def _set(key: str, value: str, ex: int | None = None, nx: bool = False) -> bool:
     return True
 
 
+def _claim(key: str, ex: int) -> bool:
+    """Take *key* in Redis for *ex* seconds; False when someone holds it or
+    Redis can't be asked. Unlike ``_set`` there is no process-local
+    fallback: each worker process would grant itself the key, and a job
+    meant to run once would run once per process."""
+    client = _redis()
+    if client is None:
+        return False
+    try:
+        return bool(client.set(key, "1", ex=ex, nx=True))
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _delete(key: str) -> None:
     client = _redis()
     if client is not None:
@@ -1638,6 +1652,29 @@ def _plugin_updates() -> str:
     if datetime.now(timezone.utc) - at > timedelta(days=2):
         return ""
     return (event.message or "")[:1000]
+
+
+DAILY_KIND = "bot.daily"
+
+
+def daily_done(day: str) -> bool:
+    """Whether the daily round (digest, key reminder, full role sync) ran
+    on *day* (``YYYY-MM-DD``, platform time). Kept in the event log, so a
+    Redis restart or flush does not send the digest a second time."""
+    from sqlalchemy import select
+
+    from hubra.core.extensions import db
+    from hubra.core.models.platform_event import PlatformEvent
+
+    return (
+        db.session.scalar(
+            select(PlatformEvent.id)
+            .where(PlatformEvent.kind == DAILY_KIND)
+            .where(PlatformEvent.message == day)
+            .limit(1)
+        )
+        is not None
+    )
 
 
 def send_digest(now: datetime | None = None) -> bool:
